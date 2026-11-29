@@ -291,6 +291,8 @@
               headers:{"Content-Type":"application/json","Authorization":`Bearer ${apiKey.trim()}`},
               body:JSON.stringify({
                 model,
+                max_tokens:4096,
+                ...(model==="openai/gpt-oss-120b"?{reasoning_effort:"low"}:{}),
                 response_format:{type:"json_object"},
                 messages:[{role:"system",content:systemPrompt},{role:"user",content:userPrompt}]
               }),

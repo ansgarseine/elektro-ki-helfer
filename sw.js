@@ -1,4 +1,4 @@
-const CACHE_NAME = "elektro-ki-assistent-v16";
+const CACHE_NAME = "elektro-ki-assistent-v17";
 const APP_ASSETS = [
   "./",
   "./index.html",
