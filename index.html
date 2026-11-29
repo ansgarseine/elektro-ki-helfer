@@ -198,7 +198,7 @@
       $("#results").scrollIntoView({behavior:"smooth",block:"start"});
     }
     function parseResponse(payload) {
-      const raw=payload?.candidates?.[0]?.content?.parts?.map((part)=>part.text||"").join("\n");
+      const raw=payload?.candidates?.[0]?.content?.parts?.[0]?.text;
       if (!raw) throw new Error("Die KI hat keine verwertbare Antwort geliefert.");
       const jsonText=raw.replace(/^```(?:json)?\s*/i,"").replace(/\s*```$/,"").trim();
       const result=JSON.parse(jsonText);
@@ -249,7 +249,7 @@
         const availableModels=["gemini-2.5-flash-lite","gemini-2.0-flash","gemini-flash-latest"];
         const systemPrompt="Du bist ein erfahrener deutscher Elektromeister für Gebäudetechnik und Kundendienst und erstellst eine praxistaugliche Arbeitsvorbereitung für eine qualifizierte Elektrofachkraft. Antworte knapp, konkret, auf Deutsch und trenne gesicherte Angaben von Annahmen. Erfinde niemals Ist-Messwerte, Normzitate, Freigaben, Fehlerursachen oder Ergebnisse. Wenn Messwerte fehlen, nenne genau, welche Messung vor Ort durchzuführen und mit Einheit zu dokumentieren ist, zum Beispiel Netz-/Ladespannung in V, Isolationswiderstand in MOhm, Schleifenimpedanz in Ohm sowie RCD-Auslösestrom in mA und Auslösezeit in ms; bewerte Grenzwerte nur anhand der tatsächlich geltenden Anlage, Netzform, Schutzmaßnahme, Herstellerangaben und Regelwerke. Bei RCD/Fi-Auslösungen erst Fehlerursache eingrenzen und die für Anlage und Verbraucher geeignete RCD-Bauart (z. B. A, F, B oder B+) sowie Selektivität fachlich prüfen; keinen pauschalen Austausch und niemals Überbrücken empfehlen. Bei glimmenden LED-Leuchten an KNX-Aktoren mögliche kapazitive Einkopplung/Leckströme prüfen; ein zum Aktor und Leuchtmittel passendes Grundlastelement oder RC-Löschglied nur nach Herstellerfreigabe und fachlicher Prüfung als mögliche Abhilfe nennen. Bauteile und Material so konkret wie der Befund es erlaubt benennen, Mengen als Schätzung markieren und Ersatzteile bei fehlender Diagnose ausdrücklich vorbehalten. Nenne geeignetes Messgerät, Prüfablauf, Dokumentation und die fünf Sicherheitsregeln: freischalten, gegen Wiedereinschalten sichern, Spannungsfreiheit allpolig feststellen, erden und kurzschließen wo erforderlich, benachbarte unter Spannung stehende Teile abdecken oder abschranken. Weise auf notwendige Qualifikation hin; keine Arbeiten unter Spannung anleiten. Liefere ausschließlich ein JSON-Objekt mit time (Zeitspanne), reason (Begründung), materials (String-Array mit Mengen/Unsicherheiten), tools (String-Array), steps (String-Array) und safety (Sicherheitshinweis), ohne Markdown-Codeblock.";
         const userPrompt=`Bereite einen Kundendiensteinsatz vor. Problembeschreibung: ${problem}\nKontextbereich: ${[...document.querySelectorAll(".chip.selected")].map((e)=>e.dataset.tag).join(", ")||"nicht angegeben"}.`;
-        const generationConfig={responseMimeType:"application/json",temperature:0.25};
+        const fullPrompt=`${systemPrompt}\n\n${userPrompt}`;
         let lastAvailabilityError;
         let successfulModel="";
         for(const model of availableModels) {
@@ -260,7 +260,7 @@
             const url=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
             const response=await fetch(url,{
               method:"POST",headers:{"Content-Type":"application/json"},
-              body:JSON.stringify({system_instruction:{parts:[{text:systemPrompt}]},contents:[{role:"user",parts:[{text:userPrompt}]}],generationConfig}),
+              body:JSON.stringify({contents:[{parts:[{text:fullPrompt}]}]}),
               signal:controller.signal
             });
             const result=parseResponse(await geminiJson(response));
