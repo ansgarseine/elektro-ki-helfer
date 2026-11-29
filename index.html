@@ -239,6 +239,7 @@
       activeResult=null;
       setStatus("");
       const apiKey=typeof settings.apiKey==="string" ? settings.apiKey.trim() : "";
+      let testedModel="";
       try {
         if (!apiKey || forceDemoMode) {
           const demo=findDemo(problem);
@@ -253,11 +254,13 @@
         let lastAvailabilityError;
         let successfulModel="";
         for(const model of availableModels) {
+          const cleanModel=model.replace(/^models\//,"");
+          testedModel=cleanModel;
           const controller=new AbortController();
           let timedOut=false;
           const timeoutId=window.setTimeout(()=>{timedOut=true;controller.abort();},15000);
           try {
-            const url=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+            const url=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
             const response=await fetch(url,{
               method:"POST",headers:{"Content-Type":"application/json"},
               body:JSON.stringify({contents:[{parts:[{text:fullPrompt}]}]}),
@@ -280,7 +283,8 @@
       } catch(error) {
         console.error("KI-Analyse fehlgeschlagen.",error);
         const message=error?.name==="AbortError"?"Zeitüberschreitung beim Abrufen der Gemini-Modelle nach 15 Sekunden.":error instanceof Error?error.message:safeText(error);
-        setStatus(`Gemini-API-Fehler: ${message}`,"error");
+        const keyInfo=`[Modell: ${testedModel||"nicht gestartet"} | Key-Präfix: ${apiKey.slice(0,6)} | Key-Länge: ${apiKey.length}]`;
+        setStatus(`Gemini-API-Fehler: ${message} ${keyInfo}`,"error");
       } finally {
         button.disabled=false; button.innerHTML='Analyse erstellen <span aria-hidden="true">→</span>';
       }
