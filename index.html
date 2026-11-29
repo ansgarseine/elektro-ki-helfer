@@ -239,7 +239,7 @@
       const available=models
         .filter((model)=>Array.isArray(model.supportedGenerationMethods)&&model.supportedGenerationMethods.includes("generateContent"))
         .map((model)=>typeof model.name==="string"?model.name.replace(/^models\//,""):"")
-        .filter(Boolean);
+        .filter((name)=>name&&!["tts","audio","image","embedding","aqa","robotics"].some((specialty)=>name.toLowerCase().includes(specialty)));
       const ordered=[
         ...preferred.filter((name)=>available.includes(name)),
         ...available.filter((name)=>!preferred.includes(name)&&name.includes("flash")),
