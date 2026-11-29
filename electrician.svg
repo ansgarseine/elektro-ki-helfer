@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title id="title">Elektriker mit Schutzhelm und Spannungsprüfer</title>
+  <rect width="128" height="128" fill="#10263e"/>
+  <path d="M25 128c2-24 17-37 39-37s37 13 39 37" fill="#1769aa"/>
+  <path d="M34 128c2-16 13-27 30-27s28 11 30 27" fill="#2383c3"/>
+  <path d="m53 94 11 12 11-12-5-8H58z" fill="#f3c6a5"/>
+  <path d="M45 51c0-17 8-27 20-27s20 10 20 27v18c0 14-9 24-20 24S45 83 45 69z" fill="#e9b38e"/>
+  <path d="M46 63c5-2 10-6 13-12 8 8 16 11 26 12v-8c0-18-8-29-20-29S45 37 45 55z" fill="#10263e"/>
+  <path d="M38 43c0-16 11-27 27-27s27 11 27 27v5H38z" fill="#ffd34e"/>
+  <path d="M34 46c0-4 3-7 7-7h48c4 0 7 3 7 7s-3 7-7 7H41c-4 0-7-3-7-7" fill="#f5b927"/>
+  <path d="M56 19c1-5 5-8 9-8s8 3 9 8" fill="none" stroke="#ffe17b" stroke-linecap="round" stroke-width="4"/>
+  <path d="M57 63h3m12 0h3" stroke="#10263e" stroke-linecap="round" stroke-width="3"/>
+  <path d="M61 75c3 2 7 2 10 0" fill="none" stroke="#a9574c" stroke-linecap="round" stroke-width="2"/>
+  <path d="m64 112 6-9h-5l4-8-11 11h5l-3 6z" fill="#ffd34e"/>
+  <path d="m96 67 5-2 12 34-5 2z" fill="#d7e4eb"/>
+  <path d="m96 67 5-2 2 6-5 2z" fill="#f1b728"/>
+  <path d="m108 99 5-2 3 8-5 2z" fill="#d7e4eb"/>
+  <path d="M94 69c-2 7-1 13 4 17l7-3-4-12z" fill="#e9b38e"/>
+  <path d="m97 58 5-2 3 8-5 2z" fill="#ffd34e"/>
+</svg>

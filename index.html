@@ -7,7 +7,7 @@
   <meta name="description" content="Offline-fähige Arbeitsvorbereitung und Fehleranalyse für das Elektrohandwerk.">
   <title>Elektro KI-Assistent</title>
   <link rel="manifest" href="./manifest.json">
-  <link rel="icon" href="./icon-192.png">
+  <link rel="icon" href="./electrician.svg" type="image/svg+xml">
   <style>
     :root{color-scheme:light;--ink:#172b3d;--muted:#66798a;--blue:#1268b3;--line:#dce5ec;--paper:#fff;--bg:#f2f6f9;--green:#13805c;--amber:#a45c08}
     *{box-sizing:border-box}
@@ -17,7 +17,7 @@
     .shell{max-width:1120px;margin:auto;padding:28px 22px 64px}
     header{display:flex;align-items:center;justify-content:space-between;margin-bottom:32px}
     .brand{display:flex;gap:14px;align-items:center}
-    .brand-mark{display:grid;place-items:center;width:45px;height:45px;background:#10263e;border-radius:14px;color:#fff;font-size:25px;font-weight:800}
+    .brand-mark{display:block;width:48px;height:48px;border-radius:14px;object-fit:cover}
     .brand h1{font-size:19px;line-height:1.2;margin:0;letter-spacing:-.3px}
     .brand p{margin:3px 0 0;color:var(--muted);font-size:13px}
     .icon-button{width:42px;height:42px;border:1px solid var(--line);border-radius:13px;background:#fff;color:var(--ink);font-size:20px}
@@ -64,7 +64,8 @@
     .chat-messages{display:grid;gap:10px;margin-bottom:14px}
     .chat-message{max-width:90%;padding:11px 13px;border-radius:12px;background:#f0f5f8;white-space:pre-wrap;overflow-wrap:anywhere}
     .chat-message.user{justify-self:end;background:#e8f3fc}
-    .chat-message strong{display:block;font-size:12px;margin-bottom:4px}
+    .chat-message strong{display:flex;align-items:center;gap:6px;font-size:12px;margin-bottom:4px}
+    .chat-avatar{width:24px;height:24px;border-radius:8px;object-fit:cover}
     .chat-form{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end}
     .chat-form textarea{min-height:84px}
     .chat-status{font-size:12px;color:var(--muted);min-height:18px;margin:8px 0 0}
@@ -90,7 +91,7 @@
   <main class="shell">
     <header>
       <div class="brand">
-        <div class="brand-mark" aria-hidden="true">⚡</div>
+        <img class="brand-mark" src="./electrician.svg" alt="" aria-hidden="true">
         <div><h1>Elektro KI-Assistent</h1><p>Arbeitsvorbereitung für den Kundendienst</p></div>
       </div>
       <button class="icon-button" id="settings-open" aria-label="Einstellungen" title="Einstellungen">⚙</button>
@@ -244,7 +245,15 @@
         const entry=document.createElement("article");
         entry.className=`chat-message ${message.role==="user"?"user":"assistant"}`;
         const label=document.createElement("strong");
-        label.textContent=message.role==="user"?"Du":"Kollegen KI";
+        label.textContent=message.role==="user"?"Du":"";
+        if (message.role!=="user") {
+          const avatar=document.createElement("img");
+          avatar.className="chat-avatar";
+          avatar.src="./electrician.svg";
+          avatar.alt="";
+          avatar.setAttribute("aria-hidden","true");
+          label.append(avatar,"Kollege KI");
+        }
         const text=document.createElement("div");
         text.textContent=message.content;
         entry.append(label,text);
