@@ -1,0 +1,28 @@
+{
+  "id": "./",
+  "name": "Elektro KI-Assistent",
+  "short_name": "Elektro KI",
+  "description": "Offline-fähige Arbeitsvorbereitung und Fehleranalyse für das Elektrohandwerk.",
+  "lang": "de",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f2f6f9",
+  "theme_color": "#10263e",
+  "categories": ["business", "productivity", "utilities"],
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
