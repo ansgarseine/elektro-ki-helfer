@@ -223,38 +223,9 @@
       }
       return payload;
     }
-    async function listAvailableModels(apiKey,signal) {
-      const preferred=["gemini-2.5-flash-lite","gemini-flash-lite-latest","gemini-flash-latest","gemini-2.5-flash","gemini-3.8-flash","gemini-2.0-flash"];
-      const models=[];
-      let pageToken="";
-      do {
-        const url=new URL("https://generativelanguage.googleapis.com/v1beta/models");
-        url.searchParams.set("key",apiKey);
-        if(pageToken)url.searchParams.set("pageToken",pageToken);
-        const response=await fetch(url,{signal});
-        const payload=await geminiJson(response);
-        if(Array.isArray(payload?.models))models.push(...payload.models);
-        pageToken=typeof payload?.nextPageToken==="string"?payload.nextPageToken:"";
-      } while(pageToken);
-      const available=models
-        .filter((model)=>Array.isArray(model.supportedGenerationMethods)&&model.supportedGenerationMethods.includes("generateContent"))
-        .map((model)=>typeof model.name==="string"?model.name.replace(/^models\//,""):"")
-        .filter((name)=>name&&!["tts","audio","image","embedding","aqa","robotics"].some((specialty)=>name.toLowerCase().includes(specialty)));
-      const ordered=[
-        ...preferred.filter((name)=>available.includes(name)),
-        ...available.filter((name)=>!preferred.includes(name)&&name.includes("flash")),
-        ...available.filter((name)=>!preferred.includes(name)&&!name.includes("flash"))
-      ];
-      if(!ordered.length)throw new Error("Die Gemini-API hat kein verfügbares Modell mit generateContent-Unterstützung gemeldet.");
-      return ordered;
-    }
     function isModelAvailabilityError(error) {
       return [404,429,500,502,503,504].includes(error?.status)
         ||/high demand|overload(?:ed|ing)?|temporarily unavailable|service unavailable|resource_exhausted|rate.?limit|quota exceeded/i.test(error?.message||"");
-    }
-    function isThinkingConfigError(error) {
-      return error?.status===400
-        &&/(?:thinkingConfig|thinkingBudget).*(?:not supported|unsupported|unknown|invalid|cannot find|unrecognized)|(?:unknown|unrecognized).*(?:thinkingConfig|thinkingBudget)/i.test(error?.message||"");
     }
     function saveDetectedModel(settings,model) {
       localStorage.setItem(STORE_KEY,JSON.stringify({...settings,detectedModel:model}));
@@ -275,40 +246,24 @@
           setStatus("Demo-Fall geladen. Für individuelle KI-Antworten kannst du in den Einstellungen einen API-Key hinterlegen.","ok");
           return;
         }
-        const discoveryController=new AbortController();
-        const discoveryTimeoutId=window.setTimeout(()=>discoveryController.abort(),12000);
-        let availableModels;
-        try {
-          availableModels=await listAvailableModels(apiKey,discoveryController.signal);
-        } finally {
-          window.clearTimeout(discoveryTimeoutId);
-        }
+        const availableModels=["gemini-2.5-flash-lite","gemini-2.0-flash","gemini-flash-latest"];
         const systemPrompt="Du bist ein erfahrener deutscher Elektromeister für Gebäudetechnik und Kundendienst und erstellst eine praxistaugliche Arbeitsvorbereitung für eine qualifizierte Elektrofachkraft. Antworte knapp, konkret, auf Deutsch und trenne gesicherte Angaben von Annahmen. Erfinde niemals Ist-Messwerte, Normzitate, Freigaben, Fehlerursachen oder Ergebnisse. Wenn Messwerte fehlen, nenne genau, welche Messung vor Ort durchzuführen und mit Einheit zu dokumentieren ist, zum Beispiel Netz-/Ladespannung in V, Isolationswiderstand in MOhm, Schleifenimpedanz in Ohm sowie RCD-Auslösestrom in mA und Auslösezeit in ms; bewerte Grenzwerte nur anhand der tatsächlich geltenden Anlage, Netzform, Schutzmaßnahme, Herstellerangaben und Regelwerke. Bei RCD/Fi-Auslösungen erst Fehlerursache eingrenzen und die für Anlage und Verbraucher geeignete RCD-Bauart (z. B. A, F, B oder B+) sowie Selektivität fachlich prüfen; keinen pauschalen Austausch und niemals Überbrücken empfehlen. Bei glimmenden LED-Leuchten an KNX-Aktoren mögliche kapazitive Einkopplung/Leckströme prüfen; ein zum Aktor und Leuchtmittel passendes Grundlastelement oder RC-Löschglied nur nach Herstellerfreigabe und fachlicher Prüfung als mögliche Abhilfe nennen. Bauteile und Material so konkret wie der Befund es erlaubt benennen, Mengen als Schätzung markieren und Ersatzteile bei fehlender Diagnose ausdrücklich vorbehalten. Nenne geeignetes Messgerät, Prüfablauf, Dokumentation und die fünf Sicherheitsregeln: freischalten, gegen Wiedereinschalten sichern, Spannungsfreiheit allpolig feststellen, erden und kurzschließen wo erforderlich, benachbarte unter Spannung stehende Teile abdecken oder abschranken. Weise auf notwendige Qualifikation hin; keine Arbeiten unter Spannung anleiten. Liefere ausschließlich ein JSON-Objekt mit time (Zeitspanne), reason (Begründung), materials (String-Array mit Mengen/Unsicherheiten), tools (String-Array), steps (String-Array) und safety (Sicherheitshinweis), ohne Markdown-Codeblock.";
         const userPrompt=`Bereite einen Kundendiensteinsatz vor. Problembeschreibung: ${problem}\nKontextbereich: ${[...document.querySelectorAll(".chip.selected")].map((e)=>e.dataset.tag).join(", ")||"nicht angegeben"}.`;
-        const generationConfig={responseMimeType:"application/json",temperature:0.25,thinkingConfig:{thinkingBudget:0}};
+        const generationConfig={responseMimeType:"application/json",temperature:0.25};
         let lastAvailabilityError;
         let successfulModel="";
         for(const model of availableModels) {
           const controller=new AbortController();
           let timedOut=false;
-          const timeoutId=window.setTimeout(()=>{timedOut=true;controller.abort();},12000);
+          const timeoutId=window.setTimeout(()=>{timedOut=true;controller.abort();},15000);
           try {
             const url=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-            const request=async(config)=>fetch(url,{
+            const response=await fetch(url,{
               method:"POST",headers:{"Content-Type":"application/json"},
-              body:JSON.stringify({system_instruction:{parts:[{text:systemPrompt}]},contents:[{role:"user",parts:[{text:userPrompt}]}],generationConfig:config}),
+              body:JSON.stringify({system_instruction:{parts:[{text:systemPrompt}]},contents:[{role:"user",parts:[{text:userPrompt}]}],generationConfig}),
               signal:controller.signal
             });
-            let response=await request(generationConfig);
-            let result;
-            try {
-              result=parseResponse(await geminiJson(response));
-            } catch(error) {
-              if(!isThinkingConfigError(error))throw error;
-              const {thinkingConfig,...fallbackConfig}=generationConfig;
-              response=await request(fallbackConfig);
-              result=parseResponse(await geminiJson(response));
-            }
+            const result=parseResponse(await geminiJson(response));
             successfulModel=model;
             if(model!==settings.detectedModel)saveDetectedModel(settings,model);
             renderResult(result,`Gemini · ${model}`);
@@ -316,7 +271,7 @@
             break;
           } catch(error) {
             if(!isModelAvailabilityError(error)&&!(timedOut&&error?.name==="AbortError"))throw error;
-            lastAvailabilityError=timedOut?new Error(`Zeitlimit von 12 Sekunden für ${model} überschritten.`):error;
+            lastAvailabilityError=timedOut?new Error(`Zeitlimit von 15 Sekunden für ${model} überschritten.`):error;
           } finally {
             window.clearTimeout(timeoutId);
           }
@@ -324,7 +279,7 @@
         if(!successfulModel)throw new Error(`Alle verfügbaren Gemini-Modelle sind derzeit nicht erreichbar oder ausgelastet. Letzter Fehler: ${lastAvailabilityError?.message||"unbekannter Verfügbarkeitsfehler"}`);
       } catch(error) {
         console.error("KI-Analyse fehlgeschlagen.",error);
-        const message=error?.name==="AbortError"?"Zeitüberschreitung beim Abrufen der verfügbaren Gemini-Modelle nach 12 Sekunden.":error instanceof Error?error.message:safeText(error);
+        const message=error?.name==="AbortError"?"Zeitüberschreitung beim Abrufen der Gemini-Modelle nach 15 Sekunden.":error instanceof Error?error.message:safeText(error);
         setStatus(`Gemini-API-Fehler: ${message}`,"error");
       } finally {
         button.disabled=false; button.innerHTML='Analyse erstellen <span aria-hidden="true">→</span>';
