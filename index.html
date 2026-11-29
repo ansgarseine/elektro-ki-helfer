@@ -278,7 +278,7 @@
       button.textContent="Wird gesendet …";
       $("#chat-status").textContent="Rückfrage wird an Groq gesendet …";
       const messages=[
-        {role:"system",content:"Du bist ein erfahrener deutscher Elektromeister für Gebäudetechnik und Kundendienst. Beantworte die Rückfrage knapp, konkret und auf Deutsch. Nutze das ursprüngliche Kundenproblem, die erste Analyse und den bisherigen Chat vollständig als Kontext. Trenne gesicherte Angaben von Annahmen, erfinde niemals Messwerte oder Normzitate und empfehle keine Arbeiten unter Spannung. Beachte die fünf Sicherheitsregeln und weise auf erforderliche Qualifikation und Prüfung vor Ort hin."},
+        {role:"system",content:"Du bist ein erfahrener deutscher Elektromeister für Gebäudetechnik und Kundendienst. Beantworte die Rückfrage knapp, konkret und auf Deutsch in klarem, übersichtlichem Fließtext. Verwende für Aufzählungen einfache Zeilen mit '- ...'. Verwende keine Markdown-Tabellen (auch keine Trennlinien wie |---|---|), keine Fettschrift-Sternchen (**) und keine HTML-Tags (z. B. <br>). Nutze das ursprüngliche Kundenproblem, die erste Analyse und den bisherigen Chat vollständig als Kontext. Trenne gesicherte Angaben von Annahmen, erfinde niemals Messwerte oder Normzitate und empfehle keine Arbeiten unter Spannung. Beachte die fünf Sicherheitsregeln und weise auf erforderliche Qualifikation und Prüfung vor Ort hin."},
         {role:"user",content:`Ursprüngliches Kundenproblem:\n${analysisProblem}`},
         {role:"assistant",content:`Erste Analyse:\n${JSON.stringify(firstAnalysis,null,2)}`},
         ...chatHistory.map(({role,content})=>({role,content})),
@@ -296,7 +296,7 @@
         const payload=await groqJson(response);
         const answer=payload?.choices?.[0]?.message?.content;
         if (typeof answer!=="string"||!answer.trim()) throw new Error("Groq lieferte keine Antwort auf die Rückfrage.");
-        chatHistory.push({role:"user",content:question},{role:"assistant",content:answer.trim()});
+        chatHistory.push({role:"user",content:question},{role:"assistant",content:cleanMarkupText(answer).trim()});
         renderChatHistory();
         input.value="";
         $("#chat-status").textContent="";
@@ -460,8 +460,16 @@
         button.disabled=false;clearButton.disabled=false; button.innerHTML='Analyse erstellen <span aria-hidden="true">→</span>';
       }
     }
-    function cleanPdfText(value) {
+    function cleanMarkupText(value) {
       return safeText(value)
+        .replace(/<br\s*\/?>/gi,"\n")
+        .replace(/\*\*/g,"")
+        .replace(/^#{1,6}\s*/gm,"")
+        .replace(/^\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*$/gm,"")
+        .replace(/\|/g," ");
+    }
+    function cleanPdfText(value) {
+      return cleanMarkupText(value)
         .replace(/[ΩΩ]/g,"Ohm")
         .replace(/[μµ]/g,"u")
         .replace(/ẞ/g,"SS")
@@ -469,7 +477,7 @@
         .replace(/[–—−]/g,"-")
         .replace(/[“”„‟]/g,'"').replace(/[‘’‚‛]/g,"'")
         .replace(/[•·]/g,"-").replace(/→/g,"->").replace(/←/g,"<-")
-        .replace(/[^\x20-\x7E\u00A0-\u00FF]/g,"");
+        .replace(/[^\n\x20-\x7E\u00A0-\u00FF]/g,"");
     }
     function exportPdf() {
       if (!activeResult) return;
