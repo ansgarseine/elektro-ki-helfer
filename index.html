@@ -129,7 +129,7 @@
     <form method="dialog" class="dialog-inner" id="settings-form">
       <div class="dialog-head"><h3>KI-Einstellungen</h3><button class="close-button" aria-label="Schließen" value="cancel">×</button></div>
       <div class="field"><label for="api-key">Groq API-Key (gsk_..., kostenlos unter groq.com)</label><input id="api-key" type="password" autocomplete="off" placeholder="gsk_…" spellcheck="false"><p class="hint">Der Schlüssel wird ausschließlich lokal in diesem Browser gespeichert. Für eine KI-Analyse wird er direkt an Groq gesendet. Teile ihn nicht mit anderen.</p></div>
-      <div class="notice">Verwendetes Modell: llama-3.3-70b-versatile</div>
+      <div class="notice">Primäres Modell: openai/gpt-oss-120b · Fallback: openai/gpt-oss-20b</div>
       <div class="notice">Ohne API-Key oder bei fehlender Verbindung kannst du die 10 integrierten Kundendienst-Demos nutzen. Der Demo-Modus benötigt kein Internet.</div>
       <div class="dialog-actions"><button type="button" class="secondary" id="demo-mode">Offline-Demo verwenden</button><button type="submit" class="primary" id="save-settings" value="save">Einstellungen speichern</button></div>
     </form>
@@ -217,7 +217,9 @@
       }
       if(payload?.error) {
         const message=typeof payload.error==="string"?payload.error:payload.error.message;
-        throw new Error(typeof message==="string"&&message?message:`Groq-Anfrage fehlgeschlagen (HTTP ${response.status}).`);
+        const error=new Error(typeof message==="string"&&message?message:`Groq-Anfrage fehlgeschlagen (HTTP ${response.status}).`);
+        error.status=response.status;
+        throw error;
       }
       if (!response.ok) {
         const message=payload?.error?.message;
@@ -226,6 +228,31 @@
         throw error;
       }
       return payload;
+    }
+    function isGroqModelNotFound(error) {
+      return error?.status===404||/model.{0,30}(?:not found|does not exist|not available)|(?:not found|does not exist).{0,30}model/i.test(error?.message||"");
+    }
+    function isGroqModelAvailabilityError(error) {
+      return [429,500,502,503,504].includes(error?.status)
+        ||/overload(?:ed|ing)?|high demand|temporarily unavailable|rate.?limit/i.test(error?.message||"");
+    }
+    async function listGroqChatModels(apiKey) {
+      const controller=new AbortController();
+      const timeoutId=window.setTimeout(()=>controller.abort(),20000);
+      try {
+        const response=await fetch("https://api.groq.com/openai/v1/models",{
+          headers:{"Authorization":`Bearer ${apiKey.trim()}`},
+          signal:controller.signal
+        });
+        const payload=await groqJson(response);
+        const excluded=["whisper","orpheus","safeguard","guard","embed","moderation"];
+        return (Array.isArray(payload?.data)?payload.data:[])
+          .filter((model)=>typeof model?.id==="string"&&model.active!==false)
+          .map((model)=>model.id)
+          .filter((id)=>!excluded.some((term)=>id.toLowerCase().includes(term)));
+      } finally {
+        window.clearTimeout(timeoutId);
+      }
     }
     async function runAnalysis() {
       const problem=$("#problem").value.trim();
@@ -244,32 +271,52 @@
           setStatus("Demo-Fall geladen. Für individuelle KI-Antworten kannst du in den Einstellungen einen API-Key hinterlegen.","ok");
           return;
         }
-        const model="llama-3.3-70b-versatile";
+        const preferredModels=["openai/gpt-oss-120b","openai/gpt-oss-20b"];
         const systemPrompt="Du bist ein erfahrener deutscher Elektromeister für Gebäudetechnik und Kundendienst und erstellst eine praxistaugliche Arbeitsvorbereitung für eine qualifizierte Elektrofachkraft. Antworte knapp, konkret, auf Deutsch und trenne gesicherte Angaben von Annahmen. Erfinde niemals Ist-Messwerte, Normzitate, Freigaben, Fehlerursachen oder Ergebnisse. Wenn Messwerte fehlen, nenne genau, welche Messung vor Ort durchzuführen und mit Einheit zu dokumentieren ist, zum Beispiel Netz-/Ladespannung in V, Isolationswiderstand in MOhm, Schleifenimpedanz in Ohm sowie RCD-Auslösestrom in mA und Auslösezeit in ms; bewerte Grenzwerte nur anhand der tatsächlich geltenden Anlage, Netzform, Schutzmaßnahme, Herstellerangaben und Regelwerke. Bei RCD/Fi-Auslösungen erst Fehlerursache eingrenzen und die für Anlage und Verbraucher geeignete RCD-Bauart (z. B. A, F, B oder B+) sowie Selektivität fachlich prüfen; keinen pauschalen Austausch und niemals Überbrücken empfehlen. Bei glimmenden LED-Leuchten an KNX-Aktoren mögliche kapazitive Einkopplung/Leckströme prüfen; ein zum Aktor und Leuchtmittel passendes Grundlastelement oder RC-Löschglied nur nach Herstellerfreigabe und fachlicher Prüfung als mögliche Abhilfe nennen. Bauteile und Material so konkret wie der Befund es erlaubt benennen, Mengen als Schätzung markieren und Ersatzteile bei fehlender Diagnose ausdrücklich vorbehalten. Nenne geeignetes Messgerät, Prüfablauf, Dokumentation und die fünf Sicherheitsregeln: freischalten, gegen Wiedereinschalten sichern, Spannungsfreiheit allpolig feststellen, erden und kurzschließen wo erforderlich, benachbarte unter Spannung stehende Teile abdecken oder abschranken. Weise auf notwendige Qualifikation hin; keine Arbeiten unter Spannung anleiten. Liefere ausschließlich ein JSON-Objekt mit time (Zeitspanne), reason (Begründung), materials (String-Array mit Mengen/Unsicherheiten), tools (String-Array), steps (String-Array) und safety (Sicherheitshinweis), ohne Markdown-Codeblock.";
         const userPrompt=`Bereite einen Kundendiensteinsatz vor. Problembeschreibung: ${problem}\nKontextbereich: ${[...document.querySelectorAll(".chip.selected")].map((e)=>e.dataset.tag).join(", ")||"nicht angegeben"}.`;
-        testedModel=model;
-        const controller=new AbortController();
-        const timeoutId=window.setTimeout(()=>controller.abort(),20000);
-        try {
-          const response=await fetch("https://api.groq.com/openai/v1/chat/completions",{
-            method:"POST",
-            headers:{"Content-Type":"application/json","Authorization":`Bearer ${apiKey.trim()}`},
-            body:JSON.stringify({
-              model,
-              response_format:{type:"json_object"},
-              messages:[{role:"system",content:systemPrompt},{role:"user",content:userPrompt}]
-            }),
-            signal:controller.signal
-          });
-          const result=parseResponse(await groqJson(response));
-          renderResult(result,`Groq · ${model}`);
-          setStatus("KI-Analyse mit Groq erstellt. Angaben und erforderliche Prüfungen vor Ort verifizieren.","ok");
-        } finally {
-          window.clearTimeout(timeoutId);
+        const attemptedModels=new Set();
+        const modelCandidates=[...preferredModels];
+        let lastModelError;
+        let allPreferredModelsMissing=true;
+        let completed=false;
+        for(let index=0;index<modelCandidates.length;index++) {
+          const model=modelCandidates[index];
+          attemptedModels.add(model);
+          testedModel=model;
+          const controller=new AbortController();
+          const timeoutId=window.setTimeout(()=>controller.abort(),20000);
+          try {
+            const response=await fetch("https://api.groq.com/openai/v1/chat/completions",{
+              method:"POST",
+              headers:{"Content-Type":"application/json","Authorization":`Bearer ${apiKey.trim()}`},
+              body:JSON.stringify({
+                model,
+                response_format:{type:"json_object"},
+                messages:[{role:"system",content:systemPrompt},{role:"user",content:userPrompt}]
+              }),
+              signal:controller.signal
+            });
+            const result=parseResponse(await groqJson(response));
+            renderResult(result,`Groq · ${model}`);
+            setStatus("KI-Analyse mit Groq erstellt. Angaben und erforderliche Prüfungen vor Ort verifizieren.","ok");
+            completed=true;
+            break;
+          } catch(error) {
+            if(!isGroqModelNotFound(error)&&!isGroqModelAvailabilityError(error)&&error?.name!=="AbortError")throw error;
+            if(!isGroqModelNotFound(error))allPreferredModelsMissing=false;
+            lastModelError=error;
+            if(index===preferredModels.length-1&&allPreferredModelsMissing) {
+              const discovered=await listGroqChatModels(apiKey);
+              modelCandidates.push(...discovered.filter((candidate)=>!attemptedModels.has(candidate)));
+            }
+          } finally {
+            window.clearTimeout(timeoutId);
+          }
         }
+        if(!completed)throw lastModelError||new Error("Groq hat keine verfügbaren Chat-Modelle gemeldet.");
       } catch(error) {
         console.error("KI-Analyse fehlgeschlagen.",error);
-        const message=error?.name==="AbortError"?"Zeitüberschreitung bei der Groq-Anfrage nach 20 Sekunden.":error instanceof Error?error.message:safeText(error);
+        const message=error?.name==="AbortError"?"Zeitüberschreitung bei der Groq-Anfrage oder Modellabfrage nach 20 Sekunden.":error instanceof Error?error.message:safeText(error);
         const keyInfo=`[Modell: ${testedModel||"nicht gestartet"} | Key-Präfix: ${apiKey.slice(0,6)} | Key-Länge: ${apiKey.length}]`;
         setStatus(`Groq-API-Fehler: ${message} ${keyInfo}`,"error");
       } finally {
