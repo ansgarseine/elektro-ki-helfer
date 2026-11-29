@@ -247,7 +247,7 @@
           setStatus("Demo-Fall geladen. Für individuelle KI-Antworten kannst du in den Einstellungen einen API-Key hinterlegen.","ok");
           return;
         }
-        const availableModels=["gemini-2.5-flash-lite","gemini-2.0-flash","gemini-flash-latest"];
+        const availableModels=["gemini-flash-latest","gemini-3.8-flash","gemini-2.5-flash"];
         const systemPrompt="Du bist ein erfahrener deutscher Elektromeister für Gebäudetechnik und Kundendienst und erstellst eine praxistaugliche Arbeitsvorbereitung für eine qualifizierte Elektrofachkraft. Antworte knapp, konkret, auf Deutsch und trenne gesicherte Angaben von Annahmen. Erfinde niemals Ist-Messwerte, Normzitate, Freigaben, Fehlerursachen oder Ergebnisse. Wenn Messwerte fehlen, nenne genau, welche Messung vor Ort durchzuführen und mit Einheit zu dokumentieren ist, zum Beispiel Netz-/Ladespannung in V, Isolationswiderstand in MOhm, Schleifenimpedanz in Ohm sowie RCD-Auslösestrom in mA und Auslösezeit in ms; bewerte Grenzwerte nur anhand der tatsächlich geltenden Anlage, Netzform, Schutzmaßnahme, Herstellerangaben und Regelwerke. Bei RCD/Fi-Auslösungen erst Fehlerursache eingrenzen und die für Anlage und Verbraucher geeignete RCD-Bauart (z. B. A, F, B oder B+) sowie Selektivität fachlich prüfen; keinen pauschalen Austausch und niemals Überbrücken empfehlen. Bei glimmenden LED-Leuchten an KNX-Aktoren mögliche kapazitive Einkopplung/Leckströme prüfen; ein zum Aktor und Leuchtmittel passendes Grundlastelement oder RC-Löschglied nur nach Herstellerfreigabe und fachlicher Prüfung als mögliche Abhilfe nennen. Bauteile und Material so konkret wie der Befund es erlaubt benennen, Mengen als Schätzung markieren und Ersatzteile bei fehlender Diagnose ausdrücklich vorbehalten. Nenne geeignetes Messgerät, Prüfablauf, Dokumentation und die fünf Sicherheitsregeln: freischalten, gegen Wiedereinschalten sichern, Spannungsfreiheit allpolig feststellen, erden und kurzschließen wo erforderlich, benachbarte unter Spannung stehende Teile abdecken oder abschranken. Weise auf notwendige Qualifikation hin; keine Arbeiten unter Spannung anleiten. Liefere ausschließlich ein JSON-Objekt mit time (Zeitspanne), reason (Begründung), materials (String-Array mit Mengen/Unsicherheiten), tools (String-Array), steps (String-Array) und safety (Sicherheitshinweis), ohne Markdown-Codeblock.";
         const userPrompt=`Bereite einen Kundendiensteinsatz vor. Problembeschreibung: ${problem}\nKontextbereich: ${[...document.querySelectorAll(".chip.selected")].map((e)=>e.dataset.tag).join(", ")||"nicht angegeben"}.`;
         const fullPrompt=`${systemPrompt}\n\n${userPrompt}`;
@@ -258,7 +258,7 @@
           testedModel=cleanModel;
           const controller=new AbortController();
           let timedOut=false;
-          const timeoutId=window.setTimeout(()=>{timedOut=true;controller.abort();},15000);
+          const timeoutId=window.setTimeout(()=>{timedOut=true;controller.abort();},45000);
           try {
             const url=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
             const response=await fetch(url,{
@@ -274,7 +274,7 @@
             break;
           } catch(error) {
             if(!isModelAvailabilityError(error)&&!(timedOut&&error?.name==="AbortError"))throw error;
-            lastAvailabilityError=timedOut?new Error(`Zeitlimit von 15 Sekunden für ${model} überschritten.`):error;
+            lastAvailabilityError=timedOut?new Error(`Zeitlimit von 45 Sekunden für ${model} überschritten.`):error;
           } finally {
             window.clearTimeout(timeoutId);
           }
@@ -282,7 +282,7 @@
         if(!successfulModel)throw new Error(`Alle verfügbaren Gemini-Modelle sind derzeit nicht erreichbar oder ausgelastet. Letzter Fehler: ${lastAvailabilityError?.message||"unbekannter Verfügbarkeitsfehler"}`);
       } catch(error) {
         console.error("KI-Analyse fehlgeschlagen.",error);
-        const message=error?.name==="AbortError"?"Zeitüberschreitung beim Abrufen der Gemini-Modelle nach 15 Sekunden.":error instanceof Error?error.message:safeText(error);
+        const message=error?.name==="AbortError"?"Zeitüberschreitung beim Abrufen der Gemini-Modelle nach 45 Sekunden.":error instanceof Error?error.message:safeText(error);
         const keyInfo=`[Modell: ${testedModel||"nicht gestartet"} | Key-Präfix: ${apiKey.slice(0,6)} | Key-Länge: ${apiKey.length}]`;
         setStatus(`Gemini-API-Fehler: ${message} ${keyInfo}`,"error");
       } finally {
