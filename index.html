@@ -323,6 +323,19 @@
         button.disabled=false; button.innerHTML='Analyse erstellen <span aria-hidden="true">→</span>';
       }
     }
+    function cleanPdfText(value) {
+      return safeText(value)
+        .replace(/[ΩΩ]/g,"Ohm")
+        .replace(/[μµ]/g,"u")
+        .replace(/[ä]/g,"ae").replace(/[ö]/g,"oe").replace(/[ü]/g,"ue")
+        .replace(/[Ä]/g,"Ae").replace(/[Ö]/g,"Oe").replace(/[Ü]/g,"Ue").replace(/ß/g,"ss").replace(/ẞ/g,"SS")
+        .replace(/[\u00A0\u202F\u2009]/g," ")
+        .replace(/[–—−]/g,"-")
+        .replace(/[“”„‟]/g,'"').replace(/[‘’‚‛]/g,"'")
+        .replace(/[•·]/g,"-").replace(/→/g,"->").replace(/←/g,"<-")
+        .normalize("NFKD").replace(/[\u0300-\u036f]/g,"")
+        .replace(/[^\x20-\x7E]/g,"");
+    }
     function exportPdf() {
       if (!activeResult) return;
       if (!window.jspdf?.jsPDF) { setStatus("PDF-Bibliothek ist nicht verfügbar. Bitte App neu laden.","error"); return; }
@@ -331,41 +344,53 @@
       const pageWidth=doc.internal.pageSize.getWidth(), pageHeight=doc.internal.pageSize.getHeight();
       const margin=17, bottom=20; let y=20;
       const blue=[18,104,179], dark=[23,43,61], muted=[92,111,128];
-      const logo=new Image();
       const drawFooter=()=>{
+        const footerY=pageHeight-9;
         doc.setDrawColor(220,229,236); doc.line(margin,pageHeight-14,pageWidth-margin,pageHeight-14);
         doc.setFont("helvetica","normal"); doc.setFontSize(8); doc.setTextColor(...muted);
-        doc.text("Elektro Fachbetrieb Jordine | GBP GmbH",margin,pageHeight-9);
-        doc.text(String(doc.internal.getNumberOfPages()),pageWidth-margin,pageHeight-9,{align:"right"});
+        const footerLines=doc.splitTextToSize(cleanPdfText("Elektro Fachbetrieb Jordine | GBP GmbH"),pageWidth-margin*2-12);
+        doc.text(footerLines,margin,footerY);
+        const pageLines=doc.splitTextToSize(cleanPdfText(String(doc.internal.getNumberOfPages())),8);
+        doc.text(pageLines,pageWidth-margin,footerY,{align:"right"});
       };
-      const ensureSpace=(height)=>{
-        if(y+height>pageHeight-bottom){drawFooter();doc.addPage();y=19;}
+      const writeWrapped=(value,x,maxWidth,fontSize=10,fontStyle="normal",color=dark,lineHeight=5)=>{
+        const lines=doc.splitTextToSize(cleanPdfText(value),maxWidth);
+        let lineIndex=0;
+        while(lineIndex<lines.length){
+          const availableLines=Math.floor((pageHeight-bottom-y)/lineHeight);
+          if(availableLines<1){drawFooter();doc.addPage();y=19;continue;}
+          const pageLines=lines.slice(lineIndex,lineIndex+availableLines);
+          doc.setFont("helvetica",fontStyle);doc.setFontSize(fontSize);doc.setTextColor(...color);
+          doc.text(pageLines,x,y);
+          y+=pageLines.length*lineHeight;
+          lineIndex+=pageLines.length;
+          if(lineIndex<lines.length){drawFooter();doc.addPage();y=19;}
+        }
       };
       const writeBlock=(title,lines,check=false)=>{
-        ensureSpace(14);
-        doc.setFont("helvetica","bold");doc.setFontSize(12);doc.setTextColor(...blue);doc.text(title,margin,y);y+=7;
-        doc.setFont("helvetica","normal");doc.setFontSize(10);doc.setTextColor(...dark);
+        y+=2;
+        if(y+12>pageHeight-bottom){drawFooter();doc.addPage();y=19;}
+        writeWrapped(title,margin,pageWidth-margin*2,12,"bold",blue,6);
+        y+=1;
         for(const entry of lines){
-          const prefix=check?"[ ] ":"• ";
-          const wrapped=doc.splitTextToSize(prefix+safeText(entry),pageWidth-margin*2-4);
-          ensureSpace(wrapped.length*5+2);
-          doc.text(wrapped,margin+1,y);y+=wrapped.length*5+2;
+          const prefix=check?"[ ] ":"- ";
+          writeWrapped(prefix+safeText(entry),margin+1,pageWidth-margin*2-2,10,"normal",dark,5);
+          y+=2;
         }
         y+=3;
       };
-      doc.setFont("helvetica","bold");doc.setFontSize(20);doc.setTextColor(...blue);
-      doc.text("Arbeitsvorbereitung & Fehleranalyse",margin,y);
+      writeWrapped("Arbeitsvorbereitung & Fehleranalyse",margin,pageWidth-margin*2,20,"bold",blue,8);
       if (logoData) {
-        try{doc.addImage(logoData,"JPEG",pageWidth-48,8,31,13,"company-logo","FAST");}catch(error){console.error("Logo konnte nicht in PDF eingebettet werden.",error);setStatus("Das Firmenlogo konnte nicht in die PDF eingebettet werden. PDF-Export abgebrochen.","error");return;}
+        try{doc.addImage(logoData,"JPEG",pageWidth-48,8,31,13,"company-logo","FAST");}
+        catch(error){console.error("Logo konnte nicht in PDF eingebettet werden.",error);setStatus("Das Firmenlogo konnte nicht in die PDF eingebettet werden. PDF-Export abgebrochen.","error");return;}
       }
-      y+=9;
-      doc.setFont("helvetica","normal");doc.setFontSize(9);doc.setTextColor(...muted);
-      doc.text(`Erstellt: ${new Date().toLocaleString("de-DE")} · ${$("#result-mode").textContent}`,margin,y);y+=6;
+      y+=2;
+      writeWrapped(`Erstellt: ${new Date().toLocaleString("de-DE")} · ${$("#result-mode").textContent}`,margin,pageWidth-margin*2,9,"normal",muted,5);
+      y+=3;
       const ref=$("#job-ref").value.trim();
-      if(ref){doc.setFont("helvetica","bold");doc.setTextColor(...dark);doc.text("Auftragsnummer / Adresse:",margin,y);doc.setFont("helvetica","normal");doc.text(doc.splitTextToSize(ref,pageWidth-67-margin),62,y);y+=7;}
-      doc.setFont("helvetica","bold");doc.setTextColor(...dark);doc.text("Kundenproblem:",margin,y);y+=5;
-      doc.setFont("helvetica","normal");const problemLines=doc.splitTextToSize($("#problem").value.trim(),pageWidth-margin*2);
-      ensureSpace(problemLines.length*5+3);doc.text(problemLines,margin,y);y+=problemLines.length*5+6;
+      if(ref){writeWrapped("Auftragsnummer / Adresse:",margin,pageWidth-margin*2,10,"bold",dark,5);writeWrapped(ref,margin,pageWidth-margin*2,10,"normal",dark,5);y+=3;}
+      writeWrapped("Kundenproblem:",margin,pageWidth-margin*2,10,"bold",dark,5);
+      writeWrapped($("#problem").value.trim(),margin,pageWidth-margin*2,10,"normal",dark,5);y+=3;
       writeBlock("1. Geschätzte Arbeitszeit",[`${activeResult.time} – ${activeResult.reason}`]);
       writeBlock("2. Benötigtes Material",activeResult.materials,true);
       writeBlock("3. Werkzeug & Messgeräte",activeResult.tools);
@@ -373,7 +398,13 @@
       writeBlock("Sicherheitshinweis",[activeResult.safety,"Fünf Sicherheitsregeln: freischalten; gegen Wiedereinschalten sichern; Spannungsfreiheit allpolig feststellen; erden und kurzschließen, wo erforderlich; benachbarte unter Spannung stehende Teile abdecken oder abschranken. Diese Checkliste ersetzt weder Gefährdungsbeurteilung noch Prüfung durch eine Elektrofachkraft."]);
       drawFooter();
       try {
-        doc.save("arbeitsvorbereitung-fehleranalyse.pdf");
+        const filenameRef=cleanPdfText(ref)
+          .replace(/[<>:"/\\|?*\x00-\x1F]/g,"-")
+          .replace(/\s+/g,"-").replace(/-+/g,"-").replace(/^[.-]+|[.-]+$/g,"").slice(0,100);
+        const now=new Date();
+        const date=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
+        const filename=filenameRef?`Fehleranalyse_${filenameRef}.pdf`:`Fehleranalyse_${date}.pdf`;
+        doc.save(filename);
         setStatus("PDF wurde erstellt und heruntergeladen.","ok");
       } catch(error) {
         console.error("PDF konnte nicht erstellt werden.",error);
