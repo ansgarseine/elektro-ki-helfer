@@ -129,7 +129,7 @@
     <form method="dialog" class="dialog-inner" id="settings-form">
       <div class="dialog-head"><h3>KI-Einstellungen</h3><button class="close-button" aria-label="Schließen" value="cancel">×</button></div>
       <div class="field"><label for="api-key">Google Gemini API-Key</label><input id="api-key" type="password" autocomplete="off" placeholder="AIza…" spellcheck="false"><p class="hint">Der Schlüssel wird ausschließlich lokal in diesem Browser gespeichert. Für eine KI-Analyse wird er direkt an Google Gemini gesendet. Teile ihn nicht mit anderen.</p></div>
-      <div class="field"><label for="model">Gemini-Modell</label><select id="model"><option value="gemini-2.5-flash">gemini-2.5-flash (empfohlen)</option><option value="gemini-2.5-pro">gemini-2.5-pro</option><option value="gemini-2.0-flash">gemini-2.0-flash</option></select></div>
+      <div class="field"><label for="model">Gemini-Modell</label><select id="model"><option value="gemini-3.8-flash">gemini-3.8-flash (Empfohlen)</option><option value="gemini-2.5-flash">gemini-2.5-flash</option><option value="gemini-2.5-pro">gemini-2.5-pro</option><option value="gemini-2.0-flash">gemini-2.0-flash</option><option value="custom">Eigenen Modellnamen eingeben…</option></select><input id="custom-model" class="hidden" type="text" maxlength="120" spellcheck="false" placeholder="z. B. gemini-neues-modell" aria-label="Eigener Gemini-Modellname" style="margin-top:9px"></div>
       <div class="notice">Ohne API-Key oder bei fehlender Verbindung kannst du die 10 integrierten Kundendienst-Demos nutzen. Der Demo-Modus benötigt kein Internet.</div>
       <div class="dialog-actions"><button type="button" class="secondary" id="demo-mode">Offline-Demo verwenden</button><button type="submit" class="primary" id="save-settings" value="save">Einstellungen speichern</button></div>
     </form>
@@ -224,7 +224,7 @@
         button.disabled=false; button.innerHTML='Analyse erstellen <span aria-hidden="true">→</span>';
         return;
       }
-      const model=settings.model || "gemini-2.5-flash";
+      const model=settings.model || "gemini-3.8-flash";
       const systemPrompt="Du bist ein erfahrener deutscher Elektromeister für Gebäudetechnik und Kundendienst und erstellst eine praxistaugliche Arbeitsvorbereitung für eine qualifizierte Elektrofachkraft. Antworte knapp, konkret, auf Deutsch und trenne gesicherte Angaben von Annahmen. Erfinde niemals Ist-Messwerte, Normzitate, Freigaben, Fehlerursachen oder Ergebnisse. Wenn Messwerte fehlen, nenne genau, welche Messung vor Ort durchzuführen und mit Einheit zu dokumentieren ist, zum Beispiel Netz-/Ladespannung in V, Isolationswiderstand in MOhm, Schleifenimpedanz in Ohm sowie RCD-Auslösestrom in mA und Auslösezeit in ms; bewerte Grenzwerte nur anhand der tatsächlich geltenden Anlage, Netzform, Schutzmaßnahme, Herstellerangaben und Regelwerke. Bei RCD/Fi-Auslösungen erst Fehlerursache eingrenzen und die für Anlage und Verbraucher geeignete RCD-Bauart (z. B. A, F, B oder B+) sowie Selektivität fachlich prüfen; keinen pauschalen Austausch und niemals Überbrücken empfehlen. Bei glimmenden LED-Leuchten an KNX-Aktoren mögliche kapazitive Einkopplung/Leckströme prüfen; ein zum Aktor und Leuchtmittel passendes Grundlastelement oder RC-Löschglied nur nach Herstellerfreigabe und fachlicher Prüfung als mögliche Abhilfe nennen. Bauteile und Material so konkret wie der Befund es erlaubt benennen, Mengen als Schätzung markieren und Ersatzteile bei fehlender Diagnose ausdrücklich vorbehalten. Nenne geeignetes Messgerät, Prüfablauf, Dokumentation und die fünf Sicherheitsregeln: freischalten, gegen Wiedereinschalten sichern, Spannungsfreiheit allpolig feststellen, erden und kurzschließen wo erforderlich, benachbarte unter Spannung stehende Teile abdecken oder abschranken. Weise auf notwendige Qualifikation hin; keine Arbeiten unter Spannung anleiten. Liefere ausschließlich ein JSON-Objekt mit time (Zeitspanne), reason (Begründung), materials (String-Array mit Mengen/Unsicherheiten), tools (String-Array), steps (String-Array) und safety (Sicherheitshinweis), ohne Markdown-Codeblock.";
       const userPrompt=`Bereite einen Kundendiensteinsatz vor. Problembeschreibung: ${problem}\nKontextbereich: ${[...document.querySelectorAll(".chip.selected")].map((e)=>e.dataset.tag).join(", ")||"nicht angegeben"}.`;
       try {
@@ -318,12 +318,25 @@
       field.focus();
     }));
     $("#settings-open").addEventListener("click",()=>{
-      const settings=settingsRead();$("#api-key").value=settings.apiKey||"";$("#model").value=settings.model||"gemini-2.5-flash";$("#settings").showModal();
+      const settings=settingsRead();
+      const model=settings.model||"gemini-3.8-flash";
+      const knownModel=Array.from($("#model").options).some((option)=>option.value===model);
+      $("#api-key").value=settings.apiKey||"";
+      $("#model").value=knownModel?model:"custom";
+      $("#custom-model").value=knownModel?"":model;
+      $("#custom-model").classList.toggle("hidden",knownModel);
+      $("#settings").showModal();
+    });
+    $("#model").addEventListener("change",()=>{
+      $("#custom-model").classList.toggle("hidden",$("#model").value!=="custom");
+      if($("#model").value==="custom")$("#custom-model").focus();
     });
     $("#settings-form").addEventListener("submit",(event)=>{
       event.preventDefault();
       try {
-        localStorage.setItem(STORE_KEY,JSON.stringify({apiKey:$("#api-key").value.trim(),model:$("#model").value}));
+        const model=$("#model").value==="custom"?$("#custom-model").value.trim():$("#model").value;
+        if(!model){setStatus("Bitte gib einen Modellnamen ein.","error");$("#custom-model").focus();return;}
+        localStorage.setItem(STORE_KEY,JSON.stringify({apiKey:$("#api-key").value.trim(),model}));
         forceDemoMode=false;
         $("#settings").close();setStatus("Einstellungen sicher in diesem Browser gespeichert.","ok");
       } catch(error) { console.error("Einstellungen konnten nicht gespeichert werden.",error);setStatus("Speichern fehlgeschlagen. Prüfe, ob Browser-Speicher verfügbar ist.","error"); }
